@@ -1,0 +1,124 @@
+{
+  "_comment": "Order MUST match the order of images used to compile targets/targets.mind. Append new cards at the end and recompile.",
+  "cards": [
+    {
+      "id": "brocas-area",
+      "name": "Broca's area",
+      "targetIndex": 0,
+      "model": "models/cards/brocas-area.glb",
+      "scale": 0.6
+    },
+    {
+      "id": "ear",
+      "name": "Ear",
+      "targetIndex": 1,
+      "model": "models/cards/ear.glb",
+      "scale": 0.6
+    },
+    {
+      "id": "eye",
+      "name": "Eye",
+      "targetIndex": 2,
+      "model": "models/cards/eye.glb",
+      "scale": 0.6
+    },
+    {
+      "id": "motor-cortex",
+      "name": "Motor cortex",
+      "targetIndex": 3,
+      "model": "models/cards/motor-cortex.glb",
+      "scale": 0.6
+    },
+    {
+      "id": "olfactory-nerve",
+      "name": "Olfactory nerve",
+      "targetIndex": 4,
+      "model": "models/cards/olfactory-nerve.glb",
+      "scale": 0.6
+    },
+    {
+      "id": "optic-nerve",
+      "name": "Optic nerve",
+      "targetIndex": 5,
+      "model": "models/cards/optic-nerve.glb",
+      "scale": 0.6
+    },
+    {
+      "id": "oculomotor-nerve",
+      "name": "Oculomotor nerve",
+      "targetIndex": 6,
+      "model": "models/cards/oculomotor-nerve.glb",
+      "scale": 0.6
+    },
+    {
+      "id": "trochlear-nerve",
+      "name": "Trochlear nerve",
+      "targetIndex": 7,
+      "model": "models/cards/trochlear-nerve.glb",
+      "scale": 0.6
+    },
+    {
+      "id": "trigeminal-nerve",
+      "name": "Trigeminal nerve",
+      "targetIndex": 8,
+      "model": "models/cards/trigeminal-nerve.glb",
+      "scale": 0.6
+    },
+    {
+      "id": "abducens-nerve",
+      "name": "Abducens nerve",
+      "targetIndex": 9,
+      "model": "models/cards/abducens-nerve.glb",
+      "scale": 0.6
+    },
+    {
+      "id": "facial-nerve",
+      "name": "Facial nerve",
+      "targetIndex": 10,
+      "model": "models/cards/facial-nerve.glb",
+      "scale": 0.6
+    },
+    {
+      "id": "vestibulocochlear-nerve",
+      "name": "Vestibulocochlear nerve",
+      "targetIndex": 11,
+      "model": "models/cards/vestibulocochlear-nerve.glb",
+      "scale": 0.6
+    },
+    {
+      "id": "glossopharyngeal-nerve",
+      "name": "Glossopharyngeal nerve",
+      "targetIndex": 12,
+      "model": "models/cards/glossopharyngeal-nerve.glb",
+      "scale": 0.6
+    },
+    {
+      "id": "vagus-nerve",
+      "name": "Vagus nerve",
+      "targetIndex": 13,
+      "model": "models/cards/vagus-nerve.glb",
+      "scale": 0.6
+    },
+    {
+      "id": "photoreceptors",
+      "name": "Photoreceptors",
+      "targetIndex": 14,
+      "model": "models/cards/photoreceptors.glb",
+      "scale": 0.6
+    },
+    {
+      "id": "visual-cortex",
+      "name": "Visual cortex",
+      "targetIndex": 15,
+      "model": "models/cards/visual-cortex.glb",
+      "scale": 0.6
+    },
+    {
+      "id": "wernickes-area",
+      "name": "Wernicke's area",
+      "targetIndex": 16,
+      "model": "models/cards/wernickes-area.glb",
+      "scale": 0.6
+    }
+  ]
+}

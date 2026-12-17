@@ -1,0 +1,262 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
+<title>Braingineering AR</title>
+<style>
+  html, body { margin: 0; height: 100%; overflow: hidden; background: #000;
+    font-family: system-ui, -apple-system, "Segoe UI", sans-serif; color: #fff; }
+  #ar { position: absolute; inset: 0; }
+  #start { position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center;
+    justify-content: center; gap: 16px; background: #5c3550; z-index: 10; text-align: center; padding: 24px; }
+  #start h1 { margin: 0; letter-spacing: .12em; font-weight: 600; }
+  #start p { max-width: 28em; opacity: .85; margin: 0; }
+  button { font: inherit; border: 0; border-radius: 999px; padding: 12px 22px; background: #e8d9a8;
+    color: #3a2230; font-weight: 600; cursor: pointer; }
+  button.ghost { background: rgba(255,255,255,.15); color: #fff; }
+  #hud { position: absolute; left: 0; right: 0; bottom: 0; z-index: 5; padding: 12px 12px calc(12px + env(safe-area-inset-bottom));
+    background: linear-gradient(transparent, rgba(0,0,0,.75)); display: none; }
+  #status { font-size: 15px; margin-bottom: 8px; min-height: 1.3em; }
+  #chain { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 10px; }
+  .chip { background: rgba(255,255,255,.18); padding: 4px 10px; border-radius: 999px; font-size: 13px; }
+  .chip.new { background: #e8d9a8; color: #3a2230; }
+  #unlocks { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 8px; }
+  #unlocks button { background: #7fd1c4; }
+  .row { display: flex; gap: 8px; flex-wrap: wrap; }
+  #badge { position: absolute; top: calc(12px + env(safe-area-inset-top)); left: 50%; transform: translateX(-50%);
+    background: #7fd1c4; color: #10302b; padding: 8px 16px; border-radius: 999px; font-weight: 600; z-index: 6; display: none; }
+</style>
+<script type="importmap">
+{
+  "imports": {
+    "three": "https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js",
+    "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/",
+    "mindar-image-three": "https://cdn.jsdelivr.net/npm/mind-ar@1.2.5/dist/mindar-image-three.prod.js"
+  }
+}
+</script>
+</head>
+<body>
+<div id="ar"></div>
+
+<div id="start">
+  <h1>BRAINGINEERING</h1>
+  <p>Point your camera at a card to see its 3D structure. Scan the cards of a set one after another to unlock the whole pathway.</p>
+  <button id="go">Start camera</button>
+</div>
+
+<div id="badge"></div>
+
+<div id="hud">
+  <div id="status">Looking for a card…</div>
+  <div id="chain"></div>
+  <div id="unlocks"></div>
+  <div class="row">
+    <button class="ghost" id="mode">Mode: single card</button>
+    <button class="ghost" id="clear">Clear sequence</button>
+  </div>
+</div>
+
+<script type="module">
+import * as THREE from 'three';
+import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
+import { DRACOLoader } from 'three/addons/loaders/DRACOLoader.js';
+import { MindARThree } from 'mindar-image-three';
+
+// ---------- settings you might want to change ----------
+const SEQUENCE_TIMEOUT_MS = 60_000;  // forget the scan sequence after this long with no new card
+// --------------------------------------------------------
+
+const $ = (id) => document.getElementById(id);
+const [cardsCfg, pathCfg] = await Promise.all([
+  fetch('config/cards.json').then(r => r.json()),
+  fetch('config/pathways.json').then(r => r.json()),
+]);
+const cards = cardsCfg.cards;
+const pathways = pathCfg.pathways;
+const cardById = Object.fromEntries(cards.map(c => [c.id, c]));
+
+// ---------- model loading (with a placeholder if a .glb is missing) ----------
+const loader = new GLTFLoader();
+const draco = new DRACOLoader();
+draco.setDecoderPath('https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/libs/draco/');
+loader.setDRACOLoader(draco);
+const cache = new Map();
+const clipsByUrl = new Map();
+const mixers = new Set();
+
+function placeholder(label, color) {
+  const g = new THREE.Group();
+  const mesh = new THREE.Mesh(new THREE.IcosahedronGeometry(0.18, 1),
+    new THREE.MeshStandardMaterial({ color, flatShading: true }));
+  mesh.position.z = 0.2;
+  g.add(mesh);
+  const c = document.createElement('canvas'); c.width = 512; c.height = 96;
+  const ctx = c.getContext('2d');
+  ctx.fillStyle = 'rgba(0,0,0,.6)'; ctx.fillRect(0, 0, 512, 96);
+  ctx.fillStyle = '#fff'; ctx.font = '40px sans-serif'; ctx.textAlign = 'center'; ctx.fillText(label, 256, 62);
+  const tag = new THREE.Mesh(new THREE.PlaneGeometry(0.8, 0.15),
+    new THREE.MeshBasicMaterial({ map: new THREE.CanvasTexture(c), transparent: true }));
+  tag.position.set(0, -0.25, 0.05);
+  g.add(tag);
+  mesh.userData.spin = true;
+  return g;
+}
+
+function loadModel(url, label, color, scale) {
+  if (!cache.has(url)) {
+    cache.set(url, loader.loadAsync(url)
+      .then(gltf => {
+        const obj = gltf.scene;
+        // centre the model and fit it to roughly the card's width
+        const box = new THREE.Box3().setFromObject(obj);
+        const size = box.getSize(new THREE.Vector3()).length() || 1;
+        const centre = box.getCenter(new THREE.Vector3());
+        obj.position.sub(centre);
+        const wrap = new THREE.Group(); wrap.add(obj);
+        wrap.scale.setScalar(scale / size);
+        wrap.position.z = 0.15;
+        clipsByUrl.set(url, gltf.animations || []);
+        return wrap;
+      })
+      .catch(() => placeholder(label, color)));
+  }
+  return cache.get(url).then(o => {
+    const copy = o.clone();
+    const clips = clipsByUrl.get(url) || [];
+    if (clips.length) {               // play any animation made in Blender, e.g. a signal travelling along a pathway
+      const mixer = new THREE.AnimationMixer(copy);
+      clips.forEach(clip => mixer.clipAction(clip).play());
+      copy.userData.hasMixer = true;
+      mixers.add(mixer);
+      copy.addEventListener('removed', () => mixers.delete(mixer));
+    }
+    return copy;
+  });
+}
+
+// ---------- AR setup ----------
+const mindar = new MindARThree({
+  container: $('ar'),
+  imageTargetSrc: 'targets/targets.mind',
+  maxTrack: 1,                // one card at a time is far more reliable on phones
+  uiScanning: 'no',
+  filterMinCF: 0.0001,        // smoothing: lower = steadier but laggier
+  filterBeta: 0.001,
+});
+const { renderer, scene, camera } = mindar;
+scene.add(new THREE.HemisphereLight(0xffffff, 0x444466, 1.2));
+const sun = new THREE.DirectionalLight(0xffffff, 1.5); sun.position.set(0.5, 1, 1); scene.add(sun);
+
+const anchors = cards.map(c => {
+  const a = mindar.addAnchor(c.targetIndex);
+  const holder = new THREE.Group();
+  holder.position.y = 0; // anchor origin is the centre of the card image
+  a.group.add(holder);
+  a.onTargetFound = () => onFound(c, holder);
+  a.onTargetLost = () => onLost(c);
+  return { card: c, holder };
+});
+
+// ---------- game logic ----------
+let mode = 'single';          // 'single' | 'pathway'
+let chain = [];               // card ids scanned in sequence
+let lastScan = 0;
+let shownPathway = null;      // pathway currently displayed
+let currentCard = null;
+
+function matchingPathways(seq) {
+  return pathways.filter(p => seq.length >= p.minCards && seq.every(id => p.cards.includes(id)));
+}
+function inFlowOrder(seq, p) {
+  const idx = seq.map(id => p.cards.indexOf(id));
+  return idx.every((v, i) => i === 0 || v > idx[i - 1]);
+}
+
+async function showOn(holder, what) {
+  holder.clear();
+  const obj = what.type === 'pathway'
+    ? await loadModel(what.p.model, what.p.name, 0x7fd1c4, what.p.scale ?? 1.2)
+    : await loadModel(what.c.model, what.c.name, 0xe8a0a0, what.c.scale ?? 0.6);
+  holder.clear();
+  holder.add(obj);
+}
+
+function onFound(c, holder) {
+  currentCard = c;
+  const now = Date.now();
+  if (now - lastScan > SEQUENCE_TIMEOUT_MS) chain = [];
+  lastScan = now;
+  if (!chain.includes(c.id)) chain.push(c.id);
+
+  if (mode === 'pathway' && shownPathway && shownPathway.cards.includes(c.id)) {
+    showOn(holder, { type: 'pathway', p: shownPathway });
+    $('status').textContent = `${shownPathway.name} pathway (on ${c.name})`;
+  } else {
+    showOn(holder, { type: 'card', c });
+    $('status').textContent = c.name;
+  }
+  renderHud(c.id);
+}
+
+function onLost(c) {
+  if (currentCard === c) { currentCard = null; $('status').textContent = 'Looking for a card…'; }
+}
+
+function renderHud(newId) {
+  $('chain').innerHTML = chain.map(id =>
+    `<span class="chip${id === newId ? ' new' : ''}">${cardById[id]?.name ?? id}</span>`).join('');
+  const found = matchingPathways(chain);
+  $('unlocks').innerHTML = '';
+  for (const p of found) {
+    const b = document.createElement('button');
+    b.textContent = `Show ${p.name} pathway`;
+    b.onclick = () => {
+      shownPathway = p; mode = 'pathway'; updateModeButton();
+      flash(inFlowOrder(chain, p) ? `${p.name} unlocked, in flow order!` : `${p.name} unlocked`);
+      const a = anchors.find(x => x.card === currentCard);
+      if (a) showOn(a.holder, { type: 'pathway', p });
+      else $('status').textContent = `Point at any ${p.name} card to see the pathway`;
+    };
+    $('unlocks').appendChild(b);
+  }
+}
+
+function flash(text) {
+  const b = $('badge'); b.textContent = text; b.style.display = 'block';
+  clearTimeout(flash.t); flash.t = setTimeout(() => b.style.display = 'none', 2500);
+}
+function updateModeButton() {
+  $('mode').textContent = mode === 'single' ? 'Mode: single card' : `Mode: pathway (${shownPathway?.name ?? '-'})`;
+}
+$('mode').onclick = () => {
+  mode = mode === 'single' ? (shownPathway ? 'pathway' : 'single') : 'single';
+  updateModeButton();
+  const a = anchors.find(x => x.card === currentCard);
+  if (a) onFound(a.card, a.holder);
+};
+$('clear').onclick = () => { chain = []; shownPathway = null; mode = 'single'; updateModeButton(); renderHud(); };
+
+// ---------- start ----------
+$('go').onclick = async () => {
+  $('go').disabled = true; $('go').textContent = 'Starting…';
+  try {
+    await mindar.start();
+    $('start').style.display = 'none';
+    $('hud').style.display = 'block';
+    const clock = new THREE.Clock();
+    renderer.setAnimationLoop(() => {
+      const dt = clock.getDelta();
+      mixers.forEach(m => m.update(dt));
+      for (const a of anchors) a.holder.traverse(o => { if (o.userData.spin) o.rotation.y += dt; });
+      renderer.render(scene, camera);
+    });
+  } catch (e) {
+    $('go').disabled = false; $('go').textContent = 'Start camera';
+    alert('Could not start the camera. Open this page over https and allow camera access.\n\n' + e);
+  }
+};
+</script>
+</body>
+</html>

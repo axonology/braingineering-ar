@@ -1,0 +1,209 @@
+{
+  "_comment": "cards are listed in the direction information flows. A scan sequence unlocks a pathway when every scanned card belongs to it and at least minCards have been scanned. Scanning them in this order earns the 'in flow order' badge.",
+  "pathways": [
+    {
+      "id": "vision",
+      "name": "Vision",
+      "cards": [
+        "eye",
+        "photoreceptors",
+        "optic-nerve",
+        "lateral-geniculate-nucleus",
+        "thalamus",
+        "visual-cortex"
+      ],
+      "minCards": 3,
+      "model": "models/pathways/vision.glb",
+      "scale": 1.2,
+      "cardsWithArt": 4
+    },
+    {
+      "id": "pupillary-light-reflex",
+      "name": "Pupillary light reflex",
+      "cards": [
+        "eye",
+        "photoreceptors",
+        "optic-nerve",
+        "oculomotor-nerve"
+      ],
+      "minCards": 3,
+      "model": "models/pathways/pupillary-light-reflex.glb",
+      "scale": 1.2,
+      "cardsWithArt": 4
+    },
+    {
+      "id": "eye-movements",
+      "name": "Eye movements",
+      "cards": [
+        "pontine-gaze-centre",
+        "oculomotor-nerve",
+        "trochlear-nerve",
+        "abducens-nerve",
+        "extraocular-muscle",
+        "eye"
+      ],
+      "minCards": 3,
+      "model": "models/pathways/eye-movements.glb",
+      "scale": 1.2,
+      "cardsWithArt": 4
+    },
+    {
+      "id": "hearing",
+      "name": "Hearing",
+      "cards": [
+        "ear",
+        "cochlea",
+        "cochlear-nerve",
+        "vestibulocochlear-nerve",
+        "medial-geniculate-nucleus",
+        "thalamus",
+        "auditory-cortex"
+      ],
+      "minCards": 3,
+      "model": "models/pathways/hearing.glb",
+      "scale": 1.2,
+      "cardsWithArt": 2
+    },
+    {
+      "id": "balance",
+      "name": "Balance",
+      "cards": [
+        "ear",
+        "semicircular-canals",
+        "vestibular-nerve",
+        "vestibulocochlear-nerve",
+        "thalamus",
+        "vestibular-cortex",
+        "cerebellum"
+      ],
+      "minCards": 3,
+      "model": "models/pathways/balance.glb",
+      "scale": 1.2,
+      "cardsWithArt": 2
+    },
+    {
+      "id": "smell",
+      "name": "Smell",
+      "cards": [
+        "nose",
+        "olfactory-epithelium",
+        "olfactory-nerve",
+        "olfactory-bulb",
+        "olfactory-cortex",
+        "amygdala"
+      ],
+      "minCards": 3,
+      "model": "models/pathways/smell.glb",
+      "scale": 1.2,
+      "cardsWithArt": 1
+    },
+    {
+      "id": "taste",
+      "name": "Taste",
+      "cards": [
+        "tongue",
+        "mouth",
+        "facial-nerve",
+        "glossopharyngeal-nerve",
+        "vagus-nerve",
+        "solitary-nucleus",
+        "thalamus",
+        "gustatory-cortex"
+      ],
+      "minCards": 3,
+      "model": "models/pathways/taste.glb",
+      "scale": 1.2,
+      "cardsWithArt": 3
+    },
+    {
+      "id": "hear-a-word-say-it",
+      "name": "Hear a word, say it",
+      "cards": [
+        "ear",
+        "vestibulocochlear-nerve",
+        "auditory-cortex",
+        "wernickes-area",
+        "brocas-area",
+        "motor-cortex",
+        "hypoglossal-nerve",
+        "vagus-nerve",
+        "larynx",
+        "tongue",
+        "mouth"
+      ],
+      "minCards": 3,
+      "model": "models/pathways/hear-a-word-say-it.glb",
+      "scale": 1.2,
+      "cardsWithArt": 6
+    },
+    {
+      "id": "read-a-word-say-it",
+      "name": "Read a word, say it",
+      "cards": [
+        "eye",
+        "optic-nerve",
+        "visual-cortex",
+        "wernickes-area",
+        "brocas-area",
+        "motor-cortex",
+        "larynx",
+        "mouth"
+      ],
+      "minCards": 3,
+      "model": "models/pathways/read-a-word-say-it.glb",
+      "scale": 1.2,
+      "cardsWithArt": 6
+    },
+    {
+      "id": "facial-sensation",
+      "name": "Facial sensation",
+      "cards": [
+        "teeth",
+        "mouth",
+        "free-nerve-endings",
+        "trigeminal-nerve",
+        "thalamus",
+        "sensory-cortex"
+      ],
+      "minCards": 3,
+      "model": "models/pathways/facial-sensation.glb",
+      "scale": 1.2,
+      "cardsWithArt": 1
+    },
+    {
+      "id": "chewing-and-swallowing",
+      "name": "Chewing and swallowing",
+      "cards": [
+        "motor-cortex",
+        "trigeminal-nerve",
+        "facial-nerve",
+        "glossopharyngeal-nerve",
+        "vagus-nerve",
+        "hypoglossal-nerve",
+        "mouth",
+        "tongue",
+        "larynx",
+        "teeth"
+      ],
+      "minCards": 3,
+      "model": "models/pathways/chewing-and-swallowing.glb",
+      "scale": 1.2,
+      "cardsWithArt": 5
+    },
+    {
+      "id": "heart-rate-control",
+      "name": "Heart rate control",
+      "cards": [
+        "glossopharyngeal-nerve",
+        "solitary-nucleus",
+        "hypothalamus",
+        "vagus-nerve",
+        "heart"
+      ],
+      "minCards": 3,
+      "model": "models/pathways/heart-rate-control.glb",
+      "scale": 1.2,
+      "cardsWithArt": 2
+    }
+  ]
+}
