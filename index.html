@@ -5,9 +5,12 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
 <title>Braingineering AR</title>
 <style>
-  html, body { margin: 0; height: 100%; overflow: hidden; background: #000;
+  html { background: #000; }
+  html, body { margin: 0; height: 100%; overflow: hidden;
     font-family: system-ui, -apple-system, "Segoe UI", sans-serif; color: #fff; }
-  #ar { position: absolute; inset: 0; touch-action: none; }
+  /* z-index makes #ar its own layer, so MindAR's camera video (z-index -2) shows behind the 3D models */
+  #ar { position: absolute; inset: 0; touch-action: none; z-index: 0; background: #000; }
+  #ar.plain video { visibility: hidden; }
   #hint { font-size: 13px; opacity: .8; margin-bottom: 8px; }
   #start { position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center;
     justify-content: center; gap: 16px; background: #5c3550; z-index: 10; text-align: center; padding: 24px; }
@@ -58,6 +61,7 @@
   <div class="row">
     <button class="ghost" id="mode">Mode: single card</button>
     <button class="ghost" id="reset">Reset view</button>
+    <button class="ghost" id="bg">Background: camera</button>
     <button class="ghost" id="clear">Clear sequence</button>
   </div>
 </div>
@@ -283,6 +287,10 @@ $('ar').addEventListener('pointermove', e => {
 const endPointer = e => { pointers.delete(e.pointerId); if (pointers.size < 2) pinchStart = null; };
 ['pointerup', 'pointercancel', 'pointerleave'].forEach(t => $('ar').addEventListener(t, endPointer));
 $('reset').onclick = resetView;
+$('bg').onclick = () => {           // switch between the live camera view and a plain background
+  const plain = $('ar').classList.toggle('plain');
+  $('bg').textContent = 'Background: ' + (plain ? 'plain' : 'camera');
+};
 
 function renderHud(newId) {
   $('chain').innerHTML = chain.map(id =>
