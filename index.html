@@ -44,6 +44,7 @@
   <h1>BRAINGINEERING</h1>
   <p>Point your camera at a card to see its 3D structure. Scan the cards of a set one after another to unlock the whole pathway.</p>
   <button id="go">Start camera</button>
+  <p id="diag" style="font-size:14px;min-height:1.4em"></p>
 </div>
 
 <div id="badge"></div>
@@ -238,11 +239,38 @@ $('mode').onclick = () => {
 };
 $('clear').onclick = () => { chain = []; shownPathway = null; mode = 'single'; updateModeButton(); renderHud(); };
 
-// ---------- start ----------
+// ---------- start (with step-by-step checks so problems are easy to spot) ----------
+const say = (t) => { $('diag').textContent = t; };
+const withTimeout = (p, ms, what) => Promise.race([p,
+  new Promise((_, rej) => setTimeout(() => rej(new Error(what)), ms))]);
+
 $('go').onclick = async () => {
   $('go').disabled = true; $('go').textContent = 'Starting…';
   try {
-    await mindar.start();
+    // 1. Is this a browser that allows camera access?
+    if (!window.isSecureContext) throw new Error('This page is not on https, so the phone will not allow the camera.');
+    if (!navigator.mediaDevices?.getUserMedia)
+      throw new Error('This browser does not allow camera access. If you opened the link from a QR scanner or another app, open it in Safari or Chrome instead.');
+
+    // 2. Is the targets file there?
+    say('Step 1 of 3: checking the card targets file…');
+    const t = await withTimeout(fetch('targets/targets.mind', { cache: 'no-store' }), 15000,
+      'The card targets file took too long to download.');
+    if (!t.ok) throw new Error(`targets/targets.mind could not be found (error ${t.status}). Check it is inside the targets folder and named exactly targets.mind.`);
+    const mb = (Number(t.headers.get('content-length')) || (await t.clone().arrayBuffer()).byteLength) / 1e6;
+    say(`Step 1 of 3: targets file found (${mb.toFixed(1)} MB).`);
+
+    // 3. Can we get the camera?
+    say('Step 2 of 3: asking for the camera. Tap Allow if your phone asks.');
+    const stream = await withTimeout(navigator.mediaDevices.getUserMedia({ video: { facingMode: 'environment' } }), 20000,
+      'The camera did not respond. Check the browser has camera permission (on iPhone: Settings > Safari > Camera; on Android: tap the icon left of the address bar > Permissions), then reload.');
+    stream.getTracks().forEach(tr => tr.stop());
+
+    // 4. Start tracking (the first time can take 10–30 seconds on a phone)
+    say('Step 3 of 3: starting card recognition. The first time can take up to 30 seconds…');
+    await withTimeout(mindar.start(), 60000,
+      'Card recognition did not start within 60 seconds. Try reloading the page; if it keeps happening, tell Claude which phone and browser you are using.');
+
     $('start').style.display = 'none';
     $('hud').style.display = 'block';
     const clock = new THREE.Clock();
@@ -253,10 +281,13 @@ $('go').onclick = async () => {
       renderer.render(scene, camera);
     });
   } catch (e) {
-    $('go').disabled = false; $('go').textContent = 'Start camera';
-    alert('Could not start the camera. Open this page over https and allow camera access.\n\n' + e);
+    $('go').disabled = false; $('go').textContent = 'Try again';
+    say('Problem: ' + (e?.message || e));
   }
 };
+
+// Catch errors that happen outside the button, e.g. a library failing to download
+window.addEventListener('unhandledrejection', ev => say('Problem: ' + (ev.reason?.message || ev.reason)));
 </script>
 </body>
 </html>
