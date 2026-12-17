@@ -7,7 +7,8 @@
 <style>
   html, body { margin: 0; height: 100%; overflow: hidden; background: #000;
     font-family: system-ui, -apple-system, "Segoe UI", sans-serif; color: #fff; }
-  #ar { position: absolute; inset: 0; }
+  #ar { position: absolute; inset: 0; touch-action: none; }
+  #hint { font-size: 13px; opacity: .8; margin-bottom: 8px; }
   #start { position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center;
     justify-content: center; gap: 16px; background: #5c3550; z-index: 10; text-align: center; padding: 24px; }
   #start h1 { margin: 0; letter-spacing: .12em; font-weight: 600; }
@@ -51,10 +52,12 @@
 
 <div id="hud">
   <div id="status">Looking for a card…</div>
+  <div id="hint">Drag to rotate · pinch to zoom · double-tap to reset. Move the card away and the model stays put.</div>
   <div id="chain"></div>
   <div id="unlocks"></div>
   <div class="row">
     <button class="ghost" id="mode">Mode: single card</button>
+    <button class="ghost" id="reset">Reset view</button>
     <button class="ghost" id="clear">Clear sequence</button>
   </div>
 </div>
@@ -85,13 +88,12 @@ draco.setDecoderPath('https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/li
 loader.setDRACOLoader(draco);
 const cache = new Map();
 const clipsByUrl = new Map();
-const mixers = new Set();
+const mixers = new Map();   // model copy -> its animation mixer
 
 function placeholder(label, color) {
   const g = new THREE.Group();
   const mesh = new THREE.Mesh(new THREE.IcosahedronGeometry(0.18, 1),
     new THREE.MeshStandardMaterial({ color, flatShading: true }));
-  mesh.position.z = 0.2;
   g.add(mesh);
   const c = document.createElement('canvas'); c.width = 512; c.height = 96;
   const ctx = c.getContext('2d');
@@ -99,7 +101,7 @@ function placeholder(label, color) {
   ctx.fillStyle = '#fff'; ctx.font = '40px sans-serif'; ctx.textAlign = 'center'; ctx.fillText(label, 256, 62);
   const tag = new THREE.Mesh(new THREE.PlaneGeometry(0.8, 0.15),
     new THREE.MeshBasicMaterial({ map: new THREE.CanvasTexture(c), transparent: true }));
-  tag.position.set(0, -0.25, 0.05);
+  tag.position.set(0, -0.25, -0.12);
   g.add(tag);
   mesh.userData.spin = true;
   return g;
@@ -117,7 +119,6 @@ function loadModel(url, label, color, scale) {
         obj.position.sub(centre);
         const wrap = new THREE.Group(); wrap.add(obj);
         wrap.scale.setScalar(scale / size);
-        wrap.position.z = 0.15;
         clipsByUrl.set(url, gltf.animations || []);
         return wrap;
       })
@@ -129,9 +130,7 @@ function loadModel(url, label, color, scale) {
     if (clips.length) {               // play any animation made in Blender, e.g. a signal travelling along a pathway
       const mixer = new THREE.AnimationMixer(copy);
       clips.forEach(clip => mixer.clipAction(clip).play());
-      copy.userData.hasMixer = true;
-      mixers.add(mixer);
-      copy.addEventListener('removed', () => mixers.delete(mixer));
+      mixers.set(copy, mixer);
     }
     return copy;
   });
@@ -149,6 +148,11 @@ const mindar = new MindARThree({
 const { renderer, scene, camera } = mindar;
 scene.add(new THREE.HemisphereLight(0xffffff, 0x444466, 1.2));
 const sun = new THREE.DirectionalLight(0xffffff, 1.5); sun.position.set(0.5, 1, 1); scene.add(sun);
+
+// Where a model is parked when its card leaves the view, so it can still be turned with a finger
+const freeGroup = new THREE.Group();
+freeGroup.matrixAutoUpdate = false;
+scene.add(freeGroup);
 
 const anchors = cards.map(c => {
   const a = mindar.addAnchor(c.targetIndex);
@@ -175,13 +179,40 @@ function inFlowOrder(seq, p) {
   return idx.every((v, i) => i === 0 || v > idx[i - 1]);
 }
 
+// The model on screen. Its "spin" group carries the finger rotation and zoom, so they survive
+// the card going out of view and coming back.
+let active = null;            // { key, spin, holder }
+const PIVOT_HEIGHT = 0.15;    // how far above the card the model floats (card width = 1)
+
+function discard(view) {
+  if (!view) return;
+  view.spin.traverse(o => mixers.delete(o));
+  view.spin.removeFromParent();
+}
+
 async function showOn(holder, what) {
-  holder.clear();
+  const key = what.type === 'pathway' ? 'path:' + what.p.id : 'card:' + what.c.id;
+  if (active && active.key === key) {           // same model: put it back on the card, keeping its rotation
+    holder.add(active.spin); active.holder = holder;
+    return;
+  }
+  const view = { key, spin: new THREE.Group(), holder };
+  view.spin.position.z = PIVOT_HEIGHT;
+  discard(active);
+  active = view;
+  holder.add(view.spin);
   const obj = what.type === 'pathway'
     ? await loadModel(what.p.model, what.p.name, 0x7fd1c4, what.p.scale ?? 1.2)
     : await loadModel(what.c.model, what.c.name, 0xe8a0a0, what.c.scale ?? 0.6);
-  holder.clear();
-  holder.add(obj);
+  if (active === view) view.spin.add(obj);      // ignore if another card was found while loading
+}
+
+function parkActive() {        // keep the model where it was when its card left the view
+  if (!active || active.spin.parent !== active.holder) return;
+  active.holder.updateWorldMatrix(true, false);
+  freeGroup.matrix.copy(active.holder.matrixWorld);
+  freeGroup.matrixWorldNeedsUpdate = true;
+  freeGroup.add(active.spin);
 }
 
 function onFound(c, holder) {
@@ -202,8 +233,56 @@ function onFound(c, holder) {
 }
 
 function onLost(c) {
-  if (currentCard === c) { currentCard = null; $('status').textContent = 'Looking for a card…'; }
+  if (currentCard === c) {
+    currentCard = null;
+    parkActive();
+    $('status').textContent = active ? 'Card out of view: model held here. Point at a card to switch.' : 'Looking for a card…';
+  }
 }
+
+// ---------- finger controls: drag to rotate, pinch to zoom, double-tap to reset ----------
+const pointers = new Map();
+let pinchStart = null, lastTap = 0;
+const tmpQ = new THREE.Quaternion(), parentQ = new THREE.Quaternion(), axis = new THREE.Vector3();
+
+function rotateActive(dx, dy) {
+  if (!active) return;
+  const spin = active.spin;
+  spin.parent.getWorldQuaternion(parentQ).invert();
+  // turn about the screen's up axis for sideways drags and its right axis for up/down drags
+  for (const [ax, ang] of [[new THREE.Vector3(0, 1, 0), dx * 0.01], [new THREE.Vector3(1, 0, 0), dy * 0.01]]) {
+    axis.copy(ax).applyQuaternion(camera.quaternion).applyQuaternion(parentQ).normalize();
+    spin.quaternion.premultiply(tmpQ.setFromAxisAngle(axis, ang));
+  }
+}
+function resetView() {
+  if (!active) return;
+  active.spin.quaternion.identity();
+  active.spin.scale.setScalar(1);
+}
+const dist = () => { const [a, b] = [...pointers.values()]; return Math.hypot(a.x - b.x, a.y - b.y); };
+
+$('ar').addEventListener('pointerdown', e => {
+  pointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
+  if (pointers.size === 2) pinchStart = { d: dist(), s: active?.spin.scale.x ?? 1 };
+  if (pointers.size === 1) {
+    const now = Date.now();
+    if (now - lastTap < 300) resetView();
+    lastTap = now;
+  }
+});
+$('ar').addEventListener('pointermove', e => {
+  const p = pointers.get(e.pointerId);
+  if (!p) return;
+  const dx = e.clientX - p.x, dy = e.clientY - p.y;
+  p.x = e.clientX; p.y = e.clientY;
+  if (pointers.size === 1) rotateActive(dx, dy);
+  else if (pointers.size === 2 && pinchStart && active)
+    active.spin.scale.setScalar(THREE.MathUtils.clamp(pinchStart.s * dist() / pinchStart.d, 0.3, 5));
+});
+const endPointer = e => { pointers.delete(e.pointerId); if (pointers.size < 2) pinchStart = null; };
+['pointerup', 'pointercancel', 'pointerleave'].forEach(t => $('ar').addEventListener(t, endPointer));
+$('reset').onclick = resetView;
 
 function renderHud(newId) {
   $('chain').innerHTML = chain.map(id =>
@@ -277,7 +356,8 @@ $('go').onclick = async () => {
     renderer.setAnimationLoop(() => {
       const dt = clock.getDelta();
       mixers.forEach(m => m.update(dt));
-      for (const a of anchors) a.holder.traverse(o => { if (o.userData.spin) o.rotation.y += dt; });
+      if (freeGroup.children.length) freeGroup.matrixWorldNeedsUpdate = true;
+      scene.traverse(o => { if (o.userData.spin) o.rotation.y += dt; });
       renderer.render(scene, camera);
     });
   } catch (e) {
